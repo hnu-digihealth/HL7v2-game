@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "paths": {
+      "@hnu.de/hl7v2-shared/*": ["./packages/shared/*"]
+    }
+  }
+}

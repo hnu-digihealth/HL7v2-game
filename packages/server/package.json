@@ -1,0 +1,21 @@
+{
+  "name": "@hnu.de/hl7v2-server",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "dev": "bun --watch index.ts --watch config.ts",
+    "start": "bun index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.8.3",
+  },
+  "dependencies": {
+    "@hnu.de/hl7v2-shared": "workspace:*",
+    "dotenv": "^17.2.0",
+    "ws": "^8.18.3"
+  }
+}
