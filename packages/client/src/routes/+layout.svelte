@@ -2,6 +2,7 @@
 
     import '../app.css';
     import ThemeSelector from '$lib/components/theme-selector.svelte';
+    import { Toaster } from '$lib/components/ui/sonner';
     import { ModeWatcher } from 'mode-watcher';
 
     let { children } = $props();
@@ -9,6 +10,8 @@
 </script>
 
 <ModeWatcher/>
+
+<Toaster/>
 
 <!-- navigation bar -->
 <header class="sticky top-0 right-0 left-0 flex justify-center z-50 backdrop-blur py-4 px-4 lg:px-8">
