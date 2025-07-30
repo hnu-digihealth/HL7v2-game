@@ -12,7 +12,7 @@ export enum MessageType {
 }
 
 export type Message =
-    | { type: MessageType.assign_id, payload: { userId: string }}
+    | { type: MessageType.assign_id, payload: { stationId: string }}
     | { type: MessageType.send_hl7v2, payload: { message: string }}
     | { type: MessageType.receive_hl7v2, payload: { message: string, timestamp: string }}
     | { type: MessageType.delivery_error, payload: { error: string }}
