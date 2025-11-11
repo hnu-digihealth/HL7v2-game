@@ -63,7 +63,7 @@ wss.on('connection', (ws) => {
 
     // send station ID to client
     const welcomeMessage = {
-        type: 'assign_id',
+        type: MessageType.assign_id,
         payload: {
             stationId: stationId,
         },
@@ -91,7 +91,7 @@ wss.on('connection', (ws) => {
                 const recipientId = parseMshField(message, 5);
                 if (!recipientId) {
                     const errorMessage = {
-                        type: 'delivery_error',
+                        type: MessageType.delivery_error,
                         payload: {
                             error: `Message is missing header field 5.`,
                         },
