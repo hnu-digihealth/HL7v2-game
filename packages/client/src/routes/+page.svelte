@@ -166,7 +166,7 @@
 
         // construct Message object and send it
         const messageToSend = {
-            type: 'send_hl7v2',
+            type: MessageType.send_hl7v2,
             payload: { message },
         } as Message;
         ws.send(JSON.stringify(messageToSend));
