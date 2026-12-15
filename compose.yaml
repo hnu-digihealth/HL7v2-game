@@ -1,12 +1,11 @@
 services:
 
   server:
-    image: git.thielker.dev/markus/hl7v2-server:latest
+    image: hnu.de/hl7-server:latest
     build:
       context: .
       dockerfile: packages/server/Containerfile
-    ports:
-      - "8080:8080"
+    restart: unless-stopped
     networks:
       - internal
       - web
@@ -17,32 +16,31 @@ services:
       - POOL_SIZE=${POOL_SIZE}
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-server.rule=Host(`${SERVER_URL}`)"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-server.entrypoints=websecure"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-server.tls=true"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-server.tls.certresolver=lets-encrypt"
+      - "traefik.http.routers.hl7-server.rule=Host(`${SERVER_URL}`) && PathPrefix(`${PUBLIC_BASE_PATH}-server`)"
+      - "traefik.http.routers.hl7-server.middelwares=strip-hl7-server"
+      - "traefik.http.middlewares.strip-hl7-server.stripprefix.prefixes=/${PUBLIC_BASE_PATH}-server"
 
   client:
-    image: git.thielker.dev/markus/hl7v2-client:latest
+    image: hnu.de/hl7-client:latest
     build:
       context: .
       dockerfile: packages/client/Containerfile
-    ports:
-      - "3000:3000"
+    restart: unless-stopped
     networks:
       - web
       - internal
     environment:
       - NODE_ENV=production
       - PUBLIC_SERVER=${SERVER_URL}
+      - PUBLIC_BASE_PATH=${PUBLIC_BASE_PATH}
     depends_on:
       - server
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-client.rule=Host(`${CLIENT_URL}`)"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-client.entrypoints=websecure"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-client.tls=true"
-      - "traefik.http.routers.dev-thielker-hnu-hl7v2-client.tls.certresolver=lets-encrypt"
+      - "traefik.http.routers.hl7-client.rule=Host(`${CLIENT_URL}`)"
+      - "traefik.http.routers.hl7-client.entrypoints=websecure"
+#      - "traefik.http.routers.hl7-client.tls=true"
+#      - "traefik.http.routers.hl7-client.tls.certresolver=lets-encrypt"
 
 networks:
   web:

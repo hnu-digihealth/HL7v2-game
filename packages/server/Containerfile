@@ -52,7 +52,8 @@ RUN bun install \
 # Set environment variables from config.ts
 ENV PORT=8080 \
     PREFIXES=STA \
-    POOL_SIZE=100
+    POOL_SIZE=100 \
+    PUBLIC_BASE_PATH="/hl7-server"
 
 EXPOSE 8080
 

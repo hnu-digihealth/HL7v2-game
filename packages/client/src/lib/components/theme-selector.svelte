@@ -1,13 +1,13 @@
 <script lang="ts">
 
     import { userPrefersMode, resetMode, setMode } from "mode-watcher"
-    import { buttonVariants } from "$lib/components/ui/button"
+    import { buttonVariants } from "#lib/components/ui/button/index.ts"
     import {
         DropdownMenu,
         DropdownMenuContent,
         DropdownMenuItem,
         DropdownMenuTrigger
-    } from "$lib/components/ui/dropdown-menu"
+    } from "#lib/components/ui/dropdown-menu/index.ts"
     import { MoonIcon, SunIcon, SunMoonIcon } from "@lucide/svelte"
 
 </script>

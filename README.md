@@ -42,6 +42,9 @@ to a different client, the server sends back an acknowledgement and notifies the
     
     -- amount of available IDs
     POOL_SIZE=100
+    
+    -- host address of an OIE or Mirth channel
+    OIE_HOST=http://oie.my.app.com:6789
     ```
 
 3. The compose.yaml file configures Traefik routers with TLS encryption. Customize the settings as needed or just remove

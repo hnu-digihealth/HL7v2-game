@@ -10,30 +10,30 @@
         UserIcon,
     } from '@lucide/svelte';
     import {
-        ConnectionState,
-        type DeliverySuccessMessage,
-        type Message,
-        MessageType,
-        type ReceiveHl7v2Message,
+        WSConnectionState,
+        type WSDeliverySuccessMessage,
+        type WSMessage,
+        WSMessageType,
+        type WSReceiveHl7v2Message,
     } from '@hnu.de/hl7v2-shared';
-    import { Button } from '$lib/components/ui/button';
-    import { Card, CardContent, CardHeader } from '$lib/components/ui/card';
-    import { Input } from '$lib/components/ui/input';
-    import { Label } from '$lib/components/ui/dropdown-menu';
-    import { env } from '$env/dynamic/public';
-    import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '$lib/components/ui/tooltip';
-    import { dev } from '$app/environment';
+    import { Button } from '#lib/components/ui/button/index.ts';
+    import { Card, CardContent, CardHeader } from '#lib/components/ui/card/index.ts';
+    import { Input } from '#lib/components/ui/input/index.ts';
+    import { Label } from '#lib/components/ui/dropdown-menu/index.ts';
+    import { PUBLIC_SERVER } from '$app/env/public';
+    import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#lib/components/ui/tooltip/index.ts';
+    import { dev, browser } from '$app/env';
     import { toast } from 'svelte-sonner';
 
     // connection state
     let ws = $state<WebSocket | undefined>(undefined); // websocket client
     let stationId = $state<string | undefined>(undefined); // stationId assigned by server
-    let connectionState = $state<ConnectionState>(ConnectionState.disconnected);
+    let connectionState = $state<WSConnectionState>(WSConnectionState.disconnected);
 
     // client state
     let composedMessage = $state(''); // content of text-box
-    let sentMessages = $state<DeliverySuccessMessage[]>([]);
-    let receivedMessages = $state<ReceiveHl7v2Message[]>([]);
+    let sentMessages = $state<WSDeliverySuccessMessage[]>([]);
+    let receivedMessages = $state<WSReceiveHl7v2Message[]>([]);
     let isSending = $state(false);
     let copySuccess = $state(false);
     let deliveryError = $state('');
@@ -42,7 +42,11 @@
     const segmentTemplates = {
         MSH: {
             name: 'Message Header',
-            template: () => `MSH|^~\\&|SENDER_APP|SENDER_FACILITY|RECIPIENT_USER_ID|RECEIVER_FACILITY|${new Date().toISOString().replace(/[-:.]/g, '').slice(0, 14)}||ADT^A01|${Date.now()}|P|2.3`,
+            template: () => `MSH|^~\\&|ADT1|GOOD HEALTH HOSPITAL|GHH LAB, INC.|GOOD HEALTH HOSPITAL|198808181126|SECURITY|ADT^A01^ADT_A01|MSG00001|P|2.8||
+EVN||200708181123||
+PID|1||PATID1234^5^M11^ADT1^MR^GOOD HEALTH HOSPITAL~123456789^^^USSSA^SS||EVERYMAN^ADAM^A^III||19610615|M||C|2222 HOME STREET^^GREENSBORO^NC^27401-1020||(555) 555-2004|(555)555-2004||S||PATID12345001^2^M10^ADT1^AN^A|||
+NK1|1|NUCLEAR^NELDA^W|SPO^SPOUSE||||NK^NEXT OF KIN
+PV1|1|I|2000^2012^01||||004777^ATTEND^AARON^A|||SUR||||ADM|A0|`,
         },
         PID: {
             name: 'Patient Identification',
@@ -71,51 +75,56 @@
     function connectToServer() {
 
         console.log('Connecting to server...');
-        connectionState = ConnectionState.connecting;
+        connectionState = WSConnectionState.connecting;
 
-        const socket = new WebSocket(`${dev ? 'ws' : 'wss'}://${env.PUBLIC_SERVER}`);
+        let protocol = "wss";
+        if (dev || browser && window.location.protocol !== "https:") {
+            protocol = "ws";
+        }
+
+        const socket = new WebSocket(`${protocol}://${PUBLIC_SERVER}`);
 
         // store websocket on successful connection
         socket.onopen = () => {
             console.log('WebSocket connection established.');
             ws = socket;
-            isSending = false
+            isSending = false;
         };
 
         // register message handlers
         socket.onmessage = (event) => {
 
             // parse every message as type Message
-            const message = JSON.parse(event.data) as Message;
+            const message = JSON.parse(event.data) as WSMessage;
             console.log('Message received from server:', message);
 
             // react based on message type
             switch (message.type) {
 
                 // initial message from server assigning ID
-                case MessageType.assign_id:
+                case WSMessageType.assign_id:
                     stationId = message.payload.stationId;
                     composedMessage = segmentTemplates.MSH.template();
-                    connectionState = ConnectionState.connected;
+                    connectionState = WSConnectionState.connected;
                     break;
 
                 // message from another client
-                case MessageType.receive_hl7v2:
+                case WSMessageType.receive_hl7v2:
                     receivedMessages = [message, ...receivedMessages];
                     break;
 
                 // our message was successfully delivered
-                case MessageType.delivery_success:
+                case WSMessageType.delivery_success:
                     sentMessages = [message, ...sentMessages];
-                    toast.success("Message delivered successfully")
-                    isSending = false
+                    toast.success('Message delivered successfully');
+                    isSending = false;
                     break;
 
                 // message from server due to delivery error
-                case MessageType.delivery_error:
+                case WSMessageType.delivery_error:
                     deliveryError = message.payload.error;
                     toast.error(deliveryError);
-                    isSending = false
+                    isSending = false;
                     break;
             }
         };
@@ -123,14 +132,14 @@
         // reset connection state and websocket client on disconnect
         socket.onclose = () => {
             console.log('WebSocket connection closed.');
-            connectionState = ConnectionState.disconnected;
+            connectionState = WSConnectionState.disconnected;
             ws = undefined;
         };
 
         // reset connection state and websocket client on error
         socket.onerror = (error) => {
             console.error('WebSocket error:', error);
-            connectionState = ConnectionState.disconnected;
+            connectionState = WSConnectionState.disconnected;
             ws = undefined;
         };
     }
@@ -139,7 +148,7 @@
     $effect(() => {
         return () => {
             if (ws && ws.readyState === WebSocket.OPEN) {
-                connectionState = ConnectionState.disconnected;
+                connectionState = WSConnectionState.disconnected;
                 ws.close();
             }
         };
@@ -166,9 +175,9 @@
 
         // construct Message object and send it
         const messageToSend = {
-            type: MessageType.send_hl7v2,
+            type: WSMessageType.send_hl7v2,
             payload: { message },
-        } as Message;
+        } as WSMessage;
         ws.send(JSON.stringify(messageToSend));
     }
 
@@ -186,7 +195,7 @@
 
 
 <!-- 'component' for displaying a message in the message lists (sent and received) -->
-{#snippet message(msg: ReceiveHl7v2Message)}
+{#snippet message(msg: any)}
     <div class="bg-foreground/10 p-3 rounded-md space-y-1">
         <p class="text-xs">{new Date(msg.payload.timestamp).toLocaleString()}</p>
         <pre class="text-sm whitespace-pre-wrap break-all">{msg.payload.message}</pre>
@@ -206,7 +215,7 @@
                         Your Info
                     </CardHeader>
                     <CardContent>
-                        {#if connectionState === ConnectionState.connected && stationId}
+                        {#if connectionState === WSConnectionState.connected && stationId}
                             <Label class="">Station ID</Label>
                             <div class="flex items-center space-x-2">
                                 <Input disabled bind:value={stationId}/>
@@ -218,12 +227,12 @@
                                     {/if}
                                 </Button>
                             </div>
-                        {:else if connectionState === ConnectionState.disconnected}
+                        {:else if connectionState === WSConnectionState.disconnected}
                             <div class="flex items-center space-x-2">
                                 <UnplugIcon/>
                                 <span>Disconnected</span>
                             </div>
-                        {:else if connectionState === ConnectionState.connecting}
+                        {:else if connectionState === WSConnectionState.connecting}
                             <div class="flex items-center space-x-2">
                                 <Loader2Icon class="animate-spin"/>
                                 <span>Connecting...</span>
@@ -256,7 +265,7 @@
                         <span>HL7v2 Message Editor</span>
                     </CardHeader>
                     <CardContent>
-                        {#if connectionState === ConnectionState.connected && stationId}
+                        {#if connectionState === WSConnectionState.connected && stationId}
                             <div>
                                 <div class="flex flex-wrap gap-2 mb-4">
                                     {#each segmentTypes as type (type)}
@@ -285,12 +294,12 @@
                                     <span>Send Message</span>
                                 </Button>
                             </div>
-                        {:else if connectionState === ConnectionState.disconnected}
+                        {:else if connectionState === WSConnectionState.disconnected}
                             <div class="flex flex-col items-center justify-center min-h-96 text-foreground/70 space-y-4">
                                 <h3 class="text-xl font-bold">Connect as a client</h3>
                                 <Button onclick={connectToServer}>Connect</Button>
                             </div>
-                        {:else if connectionState === ConnectionState.connecting}
+                        {:else if connectionState === WSConnectionState.connecting}
                             <div class="flex flex-col items-center justify-center min-h-96 text-foreground/70">
                                 <Loader2Icon class="animate-spin mb-4" size={48}/>
                                 <h3 class="text-xl font-bold">Connecting...</h3>

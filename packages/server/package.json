@@ -10,12 +10,12 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/ws": "^8.18.1",
-    "typescript": "^5.8.3",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "@hnu.de/hl7v2-shared": "workspace:*",
-    "dotenv": "^17.2.0",
-    "ws": "^8.18.3"
+    "dotenv": "^17.4.2",
+    "ws": "8.23.0"
   }
 }

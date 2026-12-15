@@ -18,6 +18,8 @@ RUN bun install
 COPY packages/shared ./packages/shared/
 COPY packages/client ./packages/client/
 
+ENV PUBLIC_BASE_PATH="/hl7"
+
 # Build the client and its dependencies (i.e., 'shared')
 RUN bun run --filter=@hnu.de/hl7v2-shared build
 RUN bun run --filter=@hnu.de/hl7v2-client build
@@ -50,7 +52,8 @@ RUN bun install \
     --production
 
 # Set environment variables from config.ts
-ENV PUBLIC_SERVER=localhost:8080
+ENV PUBLIC_SERVER=localhost:8080 \
+    PUBLIC_BASE_PATH="/hl7"
 
 EXPOSE 3000
 

@@ -1,8 +1,7 @@
 import { WebSocketServer } from 'ws';
-import { type Message, MessageType } from '@hnu.de/hl7v2-shared';
+import { HL7v2Message, HL7v2Segment, WSMessage, WSMessageType } from '@hnu.de/hl7v2-shared';
 import 'dotenv/config';
-import { config } from './config';
-
+import { config, isValidURI } from './config';
 
 // ###########################################################################
 // ### ID Pool
@@ -33,7 +32,7 @@ availableIds = shake(availableIds);
 // ### Websocket Server
 // ###########################################################################
 
-const wss = new WebSocketServer({ port: config.port });
+const wss = new WebSocketServer({ path: config.path, port: config.port });
 
 const clients = new Map();
 
@@ -63,43 +62,65 @@ wss.on('connection', (ws) => {
 
     // send station ID to client
     const welcomeMessage = {
-        type: MessageType.assign_id,
+        type: WSMessageType.assign_id,
         payload: {
             stationId: stationId,
         },
-    } as Message;
+    } as WSMessage;
     ws.send(JSON.stringify(welcomeMessage));
 
     console.log(`Client connected. Assigning ID: ${stationId}`);
 
     // listen for messages and defined message handling
-    ws.on('message', (message) => {
+    ws.on('message', async (message) => {
         try {
 
             // parse every message to type Message
-            const parsedMessage: Message = JSON.parse(message.toString());
-            console.log(`Received message from ${stationId}:`, parsedMessage);
+            const parsedMessage: WSMessage = JSON.parse(message.toString());
+            console.log(`Received message from ${stationId}`);
 
             // We only expect one type of message from clients: 'send_hl7v2'
-            if (parsedMessage.type === MessageType.send_hl7v2) {
+            if (parsedMessage.type === WSMessageType.send_hl7v2) {
 
-                const { message } = parsedMessage.payload;
+                const cleaned = parsedMessage.payload.message
 
-                // TODO: validate message
+                // make sure host is configured with valid URI before trying the validation
+                if (config.oieHost.length != 0 && isValidURI(config.oieHost)) {
+                    const response = await fetch(config.oieHost, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain' },
+                        body: cleaned,
+                    })
+                    const mirthResponse = await response.blob().then(b => b.text()).then(t => t)
 
-                // get sender and recipient ID
-                const recipientId = parseMshField(message, 5);
-                if (!recipientId) {
-                    const errorMessage = {
-                        type: MessageType.delivery_error,
-                        payload: {
-                            error: `Message is missing header field 5.`,
-                        },
-                    } as Message;
-                    ws.send(JSON.stringify(errorMessage));
+                    if (response.status != 200) {
+                        const error = mirthResponse;
+                        const errorMessage = {
+                            type: WSMessageType.delivery_error,
+                            payload: { error: mirthResponse },
+                        } as WSMessage;
+                        ws.send(JSON.stringify(errorMessage));
+                        console.log('Message rejected: ', error);
+                        return;
+                    }
+                } else {
+                    console.log("Skipping validation due to invalid OIE host configuration")
                 }
 
-                // Find the recipient's WebSocket connection in our map.
+                // get sender and recipient ID
+                const recipientId = parsedMessage.payload.message.split("|")[5]
+                if (!recipientId) {
+                    const error = 'MSH field 6 is missing.';
+                    const errorMessage = {
+                        type: WSMessageType.delivery_error,
+                        payload: { error },
+                    } as WSMessage;
+                    ws.send(JSON.stringify(errorMessage));
+                    console.log('Message rejected: ', error);
+                    return;
+                }
+
+                // find the recipient's WebSocket connection in our map.
                 const recipientWs = clients.get(recipientId);
 
                 // check if recipient exists and is connected
@@ -109,19 +130,19 @@ wss.on('connection', (ws) => {
 
                     // The recipient is connected. Forward the message.
                     const forwardMessage = {
-                        type: MessageType.receive_hl7v2,
+                        type: WSMessageType.receive_hl7v2,
                         payload: {
-                            message: message,
+                            message: parsedMessage.payload.message,
                             timestamp: timestamp,
                         },
-                    } as Message;
+                    } as WSMessage;
                     recipientWs.send(JSON.stringify(forwardMessage));
                     console.log(`Forwarded message to ${recipientId}`);
 
                     const ackMessage = {
-                        type: MessageType.delivery_success,
+                        type: WSMessageType.delivery_success,
                         payload: {
-                            message: message,
+                            message: parsedMessage.payload.message,
                             timestamp: timestamp,
                         },
                     };
@@ -131,18 +152,25 @@ wss.on('connection', (ws) => {
                 } else {
 
                     // The recipient is not connected or not found.
-                    console.log(`Recipient ${recipientId} not found or not connected.`);
+                    const error = `Station with ID ${recipientId} is not available.`;
                     const errorMessage = {
-                        type: MessageType.delivery_error,
-                        payload: {
-                            error: `Station with ID ${recipientId} is not available.`,
-                        },
-                    } as Message;
+                        type: WSMessageType.delivery_error,
+                        payload: { error },
+                    } as WSMessage;
                     ws.send(JSON.stringify(errorMessage));
+                    console.log('Message rejected: ', error);
                 }
             }
-        } catch (error) {
-            console.error(`Failed to process message from ${stationId}:`, error);
+        } catch (e) {
+
+            // The recipient is not connected or not found.
+            const error = 'Processing message failed';
+            const errorMessage = {
+                type: WSMessageType.delivery_error,
+                payload: { error },
+            } as WSMessage;
+            ws.send(JSON.stringify(errorMessage));
+            console.error(error, e);
         }
     });
 
@@ -162,15 +190,8 @@ wss.on('connection', (ws) => {
     });
 });
 
-function parseMshField(message: string, fieldIndex: number) {
-    try {
-        const mshLine = message.split(/[\r\n]+/)[0];
-        if (!mshLine || !mshLine.startsWith('MSH')) return null;
-        const fields = mshLine.split('|');
-        return fields[fieldIndex] || null;
-    } catch (e) {
-        return null;
-    }
+function getSegment(message: HL7v2Message, segment: string): HL7v2Segment | undefined {
+    return message.find((it: HL7v2Segment) => it.segment === segment);
 }
 
 console.log(`WebSocket server started on port ${config.port}`);
