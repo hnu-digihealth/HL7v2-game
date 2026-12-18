@@ -84,6 +84,9 @@ wss.on('connection', (ws) => {
 
                 const cleaned = parsedMessage.payload.message
 
+                // Response for sender (empty if validation was skiped)
+                let mirthResponse = '';
+                
                 // make sure host is configured with valid URI before trying the validation
                 if (config.oieHost.length != 0 && isValidURI(config.oieHost)) {
                     const response = await fetch(config.oieHost, {
@@ -91,7 +94,7 @@ wss.on('connection', (ws) => {
                         headers: { 'Content-Type': 'text/plain' },
                         body: cleaned,
                     })
-                    const mirthResponse = await response.blob().then(b => b.text()).then(t => t)
+                    mirthResponse = await response.blob().then(b => b.text()).then(t => t)
 
                     if (response.status != 200) {
                         const error = mirthResponse;
@@ -106,7 +109,18 @@ wss.on('connection', (ws) => {
                 } else {
                     console.log("Skipping validation due to invalid OIE host configuration")
                 }
-
+                // OIE-response ("Punkt! ..." or information) always to the sender
+                const feedbackMessage = {
+                    type: WSMessageType.delivery_success,
+                    payload: {
+                        message: parsedMessage.payload.message,
+                        timestamp: new Date().toISOString(),
+                        ack: mirthResponse,
+                    },
+                } as WSMessage;
+                ws.send(JSON.stringify(feedbackMessage));
+                console.log(`Sent OIE feedback to ${stationId}: ${mirthResponse}`);
+                
                 // get sender and recipient ID
                 const recipientId = parsedMessage.payload.message.split("|")[5]
                 if (!recipientId) {
@@ -138,16 +152,22 @@ wss.on('connection', (ws) => {
                     } as WSMessage;
                     recipientWs.send(JSON.stringify(forwardMessage));
                     console.log(`Forwarded message to ${recipientId}`);
-
-                    const ackMessage = {
-                        type: WSMessageType.delivery_success,
-                        payload: {
-                            message: parsedMessage.payload.message,
-                            timestamp: timestamp,
-                        },
-                    };
-                    ws.send(JSON.stringify(ackMessage));
-                    console.log(`Sent acknowledgment to ${stationId}`);
+                    
+                    // CHANGED: the old ackMessage block was removed here. The
+                    // delivery_success message is now sent above, right after
+                    // validation, and carries the OIE feedback in payload.ack.
+                    // This way the sender gets feedback even if the target
+                    // station is offline (scoring happens in the OIE, not in
+                    // the recipient).
+                    // const ackMessage = {
+                    //     type: WSMessageType.delivery_success,
+                    //     payload: {
+                    //         message: parsedMessage.payload.message,
+                    //         timestamp: timestamp,
+                    //     },
+                    // };
+                    // ws.send(JSON.stringify(ackMessage));
+                    // console.log(`Sent acknowledgment to ${stationId}`);
 
                 } else {
 

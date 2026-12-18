@@ -24,7 +24,7 @@ export type WSMessage =
     | { type: WSMessageType.assign_id, payload: { stationId: string }}
     | { type: WSMessageType.send_hl7v2, payload: { message: string }}
     | { type: WSMessageType.receive_hl7v2, payload: { message: string, timestamp: string }}
-    | { type: WSMessageType.delivery_success, payload: { message: string, timestamp: string }}
+    | { type: WSMessageType.delivery_success, payload: { message: string, timestamp: string, ack?: string }}
     | { type: WSMessageType.delivery_error, payload: { error: string }}
 
 // required to define list of this message type

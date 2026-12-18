@@ -116,9 +116,20 @@ PV1|1|I|2000^2012^01||||004777^ATTEND^AARON^A|||SUR||||ADM|A0|`,
                 // our message was successfully delivered
                 case WSMessageType.delivery_success:
                     sentMessages = [message, ...sentMessages];
-                    toast.success('Message delivered successfully');
+                    const ack = (message.payload as any).ack;   // OIE-Rueckmeldung, wenn vorhanden
+                    if (ack && ack.trim().length > 0) {
+                        toast.success(ack);
+                    } else {
+                        toast.success('Message delivered successfully');
+                    }
                     isSending = false;
                     break;
+                //// our message was successfully delivered
+                //case WSMessageType.delivery_success:
+                //    sentMessages = [message, ...sentMessages];
+                //    toast.success('Message delivered successfully');
+                //    isSending = false;
+                //    break;
 
                 // message from server due to delivery error
                 case WSMessageType.delivery_error:
